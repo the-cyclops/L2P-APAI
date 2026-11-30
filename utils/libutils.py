@@ -183,7 +183,7 @@ def show_results(name, results_dir):
     if not os.path.exists(matrix_file):
         print(f"Cannot find the accuracy matrix at: {matrix_file}")
         print("Creating the matrix...")
-        df_raw = pd.read_csv(os.path.join(results_dir, "eval_results.csv"))
+        df_raw = pd.read_csv(os.path.join(results_dir, name, "eval_results.csv"))
         df_pivot = df_raw.pivot(index="training_exp", columns="eval_exp", values="eval_accuracy") * 100
         df_pivot.to_csv(matrix_file)
         acc_matrix = df_pivot.to_numpy()
@@ -287,7 +287,7 @@ def show_results(name, results_dir):
     axes[1].grid(axis="y", linestyle="--", alpha=0.7)
 
     plt.tight_layout()
-    plot_path = os.path.join(results_dir, "metrics_visualization.png")
+    plot_path = os.path.join(results_dir, name, "metrics_visualization.png")
     plt.savefig(plot_path, dpi=300, bbox_inches="tight")
     print(f"Visualization saved to: {plot_path}")
     plt.show()
@@ -387,8 +387,93 @@ def analyze_grid_search(results_dir, name=None, n_tasks=None, seed=None):
         show_results(f"{best_acc_row["run_name"]}", results_dir+f"/grid-{name}")
         print("\n\n")
         print(f"Method {best_forg_row['formatted_name']} has the lowest Forgetting")
-        show_results(f"{best_acc_row["run_name"]}", results_dir+f"/grid-{name}")
+        show_results(f"{best_forg_row["run_name"]}", results_dir+f"/grid-{name}")
 
+
+def analyze_folder(results_dir, sorted_by="avg_acc", name=None, n_tasks=None, seed=None):
+    """
+    sorted_by: {avg_acc,avg_forgetting}
+    """
+    if name!=None:
+      grid_path = os.path.join(results_dir, f"{name}")
+    else:
+      grid_path = results_dir
+    records = []
+    matrices = {}
+
+    if not os.path.exists(grid_path):
+        raise FileNotFoundError(f"Folder not found: {grid_path}")
+
+    for entry in os.listdir(grid_path):
+        full_path = os.path.join(grid_path, entry)
+        run_name = entry.replace('.npy', '') if entry.endswith('.npy') else entry
+
+        if name and not run_name.startswith(f"{name}_"):
+            print(f"Skipping {run_name} because it doesn't start with {name}_")
+            continue
+        if n_tasks is not None and f"_t{n_tasks}_" not in run_name:
+            print(f"Skipping {run_name} because it doesn't have {n_tasks} tasks")
+            continue
+        if seed is not None and not run_name.endswith(f"_s{seed}"):
+            print(f"Skipping {run_name} because it doesn't have seed {seed}")
+            continue
+
+        if os.path.isdir(full_path):
+            matrix_path = os.path.join(full_path, "accuracy_matrix.csv")
+
+
+        if not os.path.exists(matrix_path):
+                print(f"Cannot find the accuracy matrix at: {matrix_path}")
+                print("Creating the matrix...")
+                df_raw = pd.read_csv(os.path.join(full_path, 'eval_results.csv'))
+                df_pivot = df_raw.pivot(index='training_exp', columns='eval_exp', values='eval_accuracy') * 100
+                df_pivot.to_csv(f'{full_path}/accuracy_matrix.csv')
+                acc_matrix = df_pivot.to_numpy()
+        else:
+                acc_matrix = pd.read_csv(matrix_path, index_col=0).to_numpy()
+
+        if np.max(acc_matrix) <= 1.0:
+            acc_matrix = acc_matrix * 100.0
+
+        num_tasks = acc_matrix.shape[0]
+
+        final_avg_acc = float(np.mean(acc_matrix[-1, :]))
+
+        forgetting_per_task = []
+        for j in range(num_tasks - 1):
+            max_past = np.max(acc_matrix[j:-1, j])
+            final_acc = acc_matrix[-1, j]
+            forgetting_per_task.append(max_past - final_acc)
+
+        avg_forgetting = float(np.mean(forgetting_per_task)) if forgetting_per_task else 0.0
+        t1_forgetting = float(forgetting_per_task[0]) if forgetting_per_task else 0.0
+
+        method_name, task_number, seed_number = get_formatted_method_name(run_name)
+
+        records.append({
+            "run_name": run_name,
+            "formatted_name": f"{method_name} | Tasks: {task_number} | Seed: {seed_number}",
+            "avg_acc": final_avg_acc,
+            "avg_forgetting": avg_forgetting,
+            "t1_forgetting": t1_forgetting
+        })
+        matrices[run_name] = acc_matrix
+
+    if not records:
+        print("No result found.")
+        return None
+
+    df = pd.DataFrame(records)
+
+    sorted = df.sort_values(by=sorted_by, ascending=False)
+
+    print("=" * 75)
+    print(f"PLOTTING ALL RESULTS SORDED BY {sorted_by}")
+    print("=" * 75)
+    
+    for _, row in sorted.iterrows():
+      print(f"Method: {row['formatted_name']}")
+      show_results(row["run_name"], results_dir)
 
 def run_grid_search(
     method_name,
