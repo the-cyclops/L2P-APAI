@@ -390,7 +390,7 @@ def analyze_grid_search(results_dir, name=None, n_tasks=None, seed=None):
         show_results(f"{best_forg_row["run_name"]}", results_dir+f"/grid-{name}")
 
 
-def analyze_folder(results_dir, sorted_by="avg_acc", name=None, n_tasks=None, seed=None):
+def analyze_folder(results_dir, sorted_by="avg_acc", plot_results=False, filter=None,name=None, n_tasks=None, seed=None):
     """
     sorted_by: {avg_acc,avg_forgetting}
     """
@@ -407,7 +407,9 @@ def analyze_folder(results_dir, sorted_by="avg_acc", name=None, n_tasks=None, se
     for entry in os.listdir(grid_path):
         full_path = os.path.join(grid_path, entry)
         run_name = entry.replace('.npy', '') if entry.endswith('.npy') else entry
-
+        if filter and not filter in run_name:
+            print(f"Skipping {run_name} because it doesn't contain {filter}")
+            continue
         if name and not run_name.startswith(f"{name}_"):
             print(f"Skipping {run_name} because it doesn't start with {name}_")
             continue
@@ -468,12 +470,25 @@ def analyze_folder(results_dir, sorted_by="avg_acc", name=None, n_tasks=None, se
     sorted = df.sort_values(by=sorted_by, ascending=False)
 
     print("=" * 75)
-    print(f"PLOTTING ALL RESULTS SORDED BY {sorted_by}")
+    print(f"Plotting all {len(df.index)} results sorted by {sorted_by}")
+    print("=" * 75)
+    mean_acc = df["avg_acc"].mean()
+    std_acc = df["avg_acc"].std()
+    print("Mean Accuracy and StD for all runs: ", f"{mean_acc:.2f}","|", f"{std_acc:.2f}")
+    print("=" * 75)
+    mean_forgetting = df["avg_forgetting"].mean()
+    std_forgetting = df["avg_forgetting"].std()
+    print("Mean Forgetting and StD for all runs: ", f"{mean_forgetting:.2f}","|", f"{std_forgetting:.2f}")
     print("=" * 75)
     
-    for _, row in sorted.iterrows():
-      print(f"Method: {row['formatted_name']}")
-      show_results(row["run_name"], results_dir)
+    if plot_results:
+      print("Plotting results...\n")
+      for _, row in sorted.iterrows():
+        print(f"Method: {row['formatted_name']}")
+        show_results(row["run_name"], results_dir)
+        print("\n")
+        print("=" * 75)
+
 
 def run_grid_search(
     method_name,
