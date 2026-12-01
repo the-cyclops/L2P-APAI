@@ -176,19 +176,30 @@ def get_formatted_method_name(name):
 
     return method_name, task_number, seed_number
 
-def show_results(name, results_dir):
-    """Compute final accuracy and forgetting metrics and plot the accuracy heatmap and forgetting bar chart."""
-    matrix_file = os.path.join(results_dir, name, "accuracy_matrix.csv")
+def compute_accuracy_matrix(method_results_dir):
+    """Compute the accuracy matrix from eval_results.csv and save it to accuracy_matrix.csv."""
+    matrix_file = os.path.join(method_results_dir, "accuracy_matrix.csv")
 
     if not os.path.exists(matrix_file):
         print(f"Cannot find the accuracy matrix at: {matrix_file}")
         print("Creating the matrix...")
-        df_raw = pd.read_csv(os.path.join(results_dir, name, "eval_results.csv"))
+        df_raw = pd.read_csv(os.path.join(method_results_dir, "eval_results.csv"))
         df_pivot = df_raw.pivot(index="training_exp", columns="eval_exp", values="eval_accuracy") * 100
         df_pivot.to_csv(matrix_file)
         acc_matrix = df_pivot.to_numpy()
     else:
         acc_matrix = pd.read_csv(matrix_file, index_col=0).to_numpy()
+
+    if np.max(acc_matrix) <= 1.0:
+        acc_matrix = acc_matrix * 100.0
+
+    return acc_matrix
+
+def show_results(name, results_dir):
+    """Compute final accuracy and forgetting metrics and plot the accuracy heatmap and forgetting bar chart."""
+    method_results_dir = os.path.join(results_dir, name)
+
+    acc_matrix = compute_accuracy_matrix(method_results_dir)
 
     # Keep only rows that have at least one valid evaluation (handles interrupted runs safely)
     valid_rows = ~np.all(np.isnan(acc_matrix), axis=1)
@@ -287,7 +298,7 @@ def show_results(name, results_dir):
     axes[1].grid(axis="y", linestyle="--", alpha=0.7)
 
     plt.tight_layout()
-    plot_path = os.path.join(results_dir, name, "metrics_visualization.png")
+    plot_path = os.path.join(method_results_dir, "metrics_visualization.png")
     plt.savefig(plot_path, dpi=300, bbox_inches="tight")
     print(f"Visualization saved to: {plot_path}")
     plt.show()
@@ -315,22 +326,7 @@ def analyze_grid_search(results_dir, name=None, n_tasks=None, seed=None):
             print(f"Skipping {run_name} because it doesn't have seed {seed}")
             continue
 
-        if os.path.isdir(full_path):
-            matrix_path = os.path.join(full_path, "accuracy_matrix.csv")
-
-
-        if not os.path.exists(matrix_path):
-                print(f"Cannot find the accuracy matrix at: {matrix_path}")
-                print("Creating the matrix...")
-                df_raw = pd.read_csv(os.path.join(full_path, 'eval_results.csv'))
-                df_pivot = df_raw.pivot(index='training_exp', columns='eval_exp', values='eval_accuracy') * 100
-                df_pivot.to_csv(f'{full_path}/accuracy_matrix.csv')
-                acc_matrix = df_pivot.to_numpy()
-        else:
-                acc_matrix = pd.read_csv(matrix_path, index_col=0).to_numpy()
-
-        if np.max(acc_matrix) <= 1.0:
-            acc_matrix = acc_matrix * 100.0
+        acc_matrix = compute_accuracy_matrix(full_path)
 
         num_tasks = acc_matrix.shape[0]
 
@@ -395,9 +391,9 @@ def analyze_folder(results_dir, sorted_by="avg_acc", plot_results=False, filter=
     sorted_by: {avg_acc,avg_forgetting}
     """
     if name!=None:
-      grid_path = os.path.join(results_dir, f"{name}")
+        grid_path = os.path.join(results_dir, f"{name}")
     else:
-      grid_path = results_dir
+        grid_path = results_dir
     records = []
     matrices = {}
 
@@ -420,22 +416,7 @@ def analyze_folder(results_dir, sorted_by="avg_acc", plot_results=False, filter=
             print(f"Skipping {run_name} because it doesn't have seed {seed}")
             continue
 
-        if os.path.isdir(full_path):
-            matrix_path = os.path.join(full_path, "accuracy_matrix.csv")
-
-
-        if not os.path.exists(matrix_path):
-                print(f"Cannot find the accuracy matrix at: {matrix_path}")
-                print("Creating the matrix...")
-                df_raw = pd.read_csv(os.path.join(full_path, 'eval_results.csv'))
-                df_pivot = df_raw.pivot(index='training_exp', columns='eval_exp', values='eval_accuracy') * 100
-                df_pivot.to_csv(f'{full_path}/accuracy_matrix.csv')
-                acc_matrix = df_pivot.to_numpy()
-        else:
-                acc_matrix = pd.read_csv(matrix_path, index_col=0).to_numpy()
-
-        if np.max(acc_matrix) <= 1.0:
-            acc_matrix = acc_matrix * 100.0
+        acc_matrix = compute_accuracy_matrix(full_path)
 
         num_tasks = acc_matrix.shape[0]
 
