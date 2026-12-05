@@ -9,13 +9,15 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 import re
 import torch
+import torch.nn as nn
+import torch.nn.functional as F
 from torchvision import transforms
 from torchvision.transforms import InterpolationMode
 import gc
 import itertools
 
 from avalanche.benchmarks.classic import SplitCIFAR100
-from avalanche.training.plugins import EvaluationPlugin
+from avalanche.training.plugins import EvaluationPlugin, SupervisedPlugin
 from avalanche.evaluation.metrics import (
     accuracy_metrics,
     loss_metrics,
@@ -643,3 +645,69 @@ def get_cifar100_datasets(data_path="/content", n_tasks=10, seed=SEED, include_t
         "class_order": list(bm.classes_order),
         "n_tasks": n_tasks,
     }
+
+# Plugins for masking logits as in l2p 
+class MaskedCrossEntropy(nn.Module):
+    def __init__(self, num_classes: int = 100, mode: str = "train_mask"):
+        super().__init__()
+        self.num_classes = num_classes
+        self.mode = mode
+        self.current_classes = None
+        self.task_mask = None
+        self.eval()  # Disattiva la maschera di default finché non inizia il training
+
+    def set_current_classes(self, classes, device):
+        self.current_classes = torch.tensor(list(classes), device=device, dtype=torch.long)
+        mask = torch.full((1, self.num_classes), float("-inf"), device=device)
+        mask[:, self.current_classes] = 0.0
+        self.task_mask = mask
+
+    def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+        if not self.training or self.mode == "none" or self.task_mask is None:
+            return F.cross_entropy(logits, targets)
+
+        if self.mode == "train_mask":
+            return F.cross_entropy(logits + self.task_mask, targets)
+
+        if self.mode == "replay_no_mask":
+            is_current = torch.isin(targets, self.current_classes)
+            masked_logits = torch.where(
+                is_current.unsqueeze(1),
+                logits + self.task_mask,
+                logits,
+            )
+            return F.cross_entropy(masked_logits, targets)
+
+        raise ValueError(f"Modalita' non supportata: {self.mode}")
+
+
+class TaskMaskPlugin(SupervisedPlugin):
+    def __init__(self, criterion: MaskedCrossEntropy, reset_optimizer: bool = True):
+        super().__init__()
+        self.criterion = criterion
+        self.reset_optimizer = reset_optimizer
+        self._exp_counter = 0
+        self._was_training = False
+
+    def before_training_exp(self, strategy, **kwargs):
+        self.criterion.train()
+        classes = strategy.experience.classes_in_this_experience
+        self.criterion.set_current_classes(classes, device=strategy.device)
+
+        if self.reset_optimizer and self._exp_counter > 0:
+            strategy.optimizer.state.clear()
+        self._exp_counter += 1
+
+    def before_training_epoch(self, strategy, **kwargs):
+        self.criterion.train()
+
+    def before_eval(self, strategy, **kwargs):
+        self._was_training = self.criterion.training
+        self.criterion.eval()
+
+    def before_eval_exp(self, strategy, **kwargs):
+        self.criterion.eval()
+
+    def after_eval(self, strategy, **kwargs):
+        if self._was_training:
+            self.criterion.train()
