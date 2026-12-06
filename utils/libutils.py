@@ -507,7 +507,7 @@ def run_grid_search(
         try:
             setup_environment(project_path, seed, local_results_dir)
             evaluator, log_file = get_evaluator(
-                run_path, local_results_dir, params, max_tasks
+                run_path, local_results_dir, params, max_tasks, seed=seed
             )
             strategy, extra_objs = build_strategy_fn(params, evaluator)
 
@@ -582,7 +582,7 @@ def run_multi_seed(
             )
 
             evaluator, log_file = get_evaluator(
-                run_path, local_results_dir, params, max_tasks
+                run_path, local_results_dir, params, max_tasks, seed=seed
             )
             strategy, extra_objs = build_strategy_fn(params, evaluator)
 
