@@ -711,3 +711,9 @@ class TaskMaskPlugin(SupervisedPlugin):
     def after_eval(self, strategy, **kwargs):
         if self._was_training:
             self.criterion.train()
+
+# Plugin to reset optimizers after every task 
+class ResetOptimizerPlugin(SupervisedPlugin):
+    def before_training_exp(self, strategy, **kwargs):
+        if strategy.clock.train_exp_counter > 0:
+            strategy.optimizer.state.clear()
