@@ -712,7 +712,7 @@ class TaskMaskPlugin(SupervisedPlugin):
         if self._was_training:
             self.criterion.train()
 
-# Plugin to reset optimizers after every task 
+# Plugin to reset optimizers after every task for FT-seq
 class ResetOptimizerPlugin(SupervisedPlugin):
     def before_training_exp(self, strategy, **kwargs):
         if strategy.clock.train_exp_counter > 0:
