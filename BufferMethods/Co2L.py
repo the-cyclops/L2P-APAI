@@ -54,7 +54,7 @@ class Co2LDataset(Dataset):
 
     def __getitem__(self, idx):
         img, label = self.samples[idx]
-        
+
         v1 = self.transform(img) # $v_{2i-1} = h(x_i)$
         v2 = self.transform(img) # $v_{2i} = h^*(x_i)$
         views = torch.stack([v1, v2], dim=0)
@@ -83,7 +83,7 @@ class Co2LModel(nn.Module):
         self.encoder = timm.create_model(vit_name, pretrained=pretrained, num_classes=0)
         embed_dim = self.encoder.num_features
 
-        # Projection MLP with 2 layer 
+        # Projection MLP with 2 layer
         self.projector = nn.Sequential(
             nn.Linear(embed_dim, 512),
             nn.ReLU(inplace=True),
@@ -105,8 +105,8 @@ class AsymmetricSupConLoss(nn.Module):
     $$
         \mathcal{L}_{\text{asym}}^{\text{sup}} = \sum_{i \in S} \frac{-1}{|P(i)|} \sum_{p \in P(i)} \log \frac{\exp(z_i \cdot z_p / \tau)}{\sum_{k \neq i} \exp(z_i \cdot z_k / \tau)}
     $$
-    where 
-    $S$ is the set of indices of samples from the current task, and $P(i)$ is the set of indices of positive samples 
+    where
+    $S$ is the set of indices of samples from the current task, and $P(i)$ is the set of indices of positive samples
     for anchor $i$ ($y_i = y_p$ and $i \neq p$).
     """
     def __init__(self, temperature=0.5):
@@ -115,7 +115,7 @@ class AsymmetricSupConLoss(nn.Module):
 
     def forward(self, features, labels, current_task_mask):
         """
-        features: [2N, D] 
+        features: [2N, D]
         labels: [2N]
         current_task_mask: [2N] Bool
         where N samples, D feature dimension
@@ -123,7 +123,7 @@ class AsymmetricSupConLoss(nn.Module):
         device = features.device
         batch_size = features.shape[0]
 
-        # Similarity Vector and Martix: 
+        # Similarity Vector and Martix:
 
         # $$ s_{i,j} = \frac{\mathbf{x}_i \cdot \mathbf{z}_j}{\tau} \quad \mathbf{s} = [s_{i,1}, s_{i,2}, ..., s_{i,2N}] \quad \mathbf{S} = \mathbf{s} \cdot \mathbf{s}^T $$
 
@@ -137,14 +137,14 @@ class AsymmetricSupConLoss(nn.Module):
         # $$ \mathbf{M}_{\text{diag}} = \text{NOT}(\mathbf{I}  ) $$
         # Since the similarity of a sample with itself is trivial and should not be included in the denominator.
         logits_mask = ~torch.eye(batch_size, dtype=torch.bool, device=device)
-        
+
 
         # Softmax on denominator
 
         # $$ \exp(\mathbf{S}) \cdot  \mathbf{M}_{\text{diag}} = \sum_{k \neq i} \exp(z_i \cdot z_k / \tau)$$
-        
+
         exp_logits = torch.exp(logits) * logits_mask
-        
+
         # Log-Probabilities for each anchor
 
         # $$\log \frac{\exp(z_i \cdot z_p / \tau)}{\sum_{k \neq i} \exp(z_i \cdot z_k / \tau)}$$
@@ -155,7 +155,7 @@ class AsymmetricSupConLoss(nn.Module):
         # Mask out also the samples that have different labels in order to keep the positives only ($$y_i = y_p$$)
         # contiguous is used to ensure that the tensor is stored in a contiguous chunk of memory
         # view on contiguous can reshape [2N] to [2N, 1] without copying the data
-        labels = labels.contiguous().view(-1, 1) 
+        labels = labels.contiguous().view(-1, 1)
         pos_mask = torch.eq(labels, labels.T).to(device) & logits_mask
 
         # Mean log-probabilities for positive samples for each anchor
@@ -186,10 +186,10 @@ class IRDLoss(nn.Module):
     $$
     where $\mathbf{p}$ is the instance-wise similarity vector build like:
     $$
-    \mathbf{p}(\mathbf{x}_i,\psi,\kappa) = [p_{i,1}, p_{i,2}, ..., p_{i,2N}] \quad \text{with} \quad 
+    \mathbf{p}(\mathbf{x}_i,\psi,\kappa) = [p_{i,1}, p_{i,2}, ..., p_{i,2N}] \quad \text{with} \quad
     p_{i,j} = \frac{\exp(z_i \cdot z_j / \kappa)}{\sum_{k \neq i} \exp(z_i \cdot z_k / \kappa)}
     $$
-    where the reppresentation $z_i$ is computed by the current model $\psi$ and 
+    where the reppresentation $z_i$ is computed by the current model $\psi$ and
     $\kappa$ is the temperature hyperparameter, considering the past versions ($\psi^*$ and $\kappa^*$) as the teacher.
     """
     def __init__(self, current_temp=0.2, past_temp=0.01):
@@ -198,12 +198,12 @@ class IRDLoss(nn.Module):
         past_temp: temperature hyperparameter for the past model $\kappa^*$
         """
         super().__init__()
-        self.kappa = current_temp 
+        self.kappa = current_temp
         self.kappa_star = past_temp
 
     def forward(self, curr_features, past_features):
         """
-        curr_features: [2N, D] from the current model $\psi$ 
+        curr_features: [2N, D] from the current model $\psi$
         past_features: [2N, D] from the past model $\psi^*$ (stop-gradient)
         """
         device = curr_features.device
@@ -211,14 +211,14 @@ class IRDLoss(nn.Module):
 
         # Mask to remove the diagonal elements (i != j)
         # $\mathbf{M}_{\text{diag}} = \text{NOT}(\mathbf{I})$
-        # Since the ISV of the same sample results in a trivial similarity of 1. 
+        # Since the ISV of the same sample results in a trivial similarity of 1.
         mask = ~torch.eye(batch_size, dtype=torch.bool, device=device)
 
-        # ISVs are stored in a matrix form 
+        # ISVs are stored in a matrix form
         # $\mathbf{p} = [\mathbf{p}(\mathbf{x}_1,\psi,\kappa), \mathbf{p}(\mathbf{x}_2,\psi,\kappa), ..., \mathbf{p}(\mathbf{x}_{2N},\psi,\kappa)]^T$
         # $\mathbf{S} = \mathbf{p} \cdot \mathbf{p}^T$ is the similarity matrix between the ISVs of the current and past models.
 
-        # Current ISV $$ \log \mathbf{p}(\mathbf{x}_i,\psi,\kappa) = [\dots,\text{softmax}((x_i \cdot x_j) / \kappa),\dots] $$ 
+        # Current ISV $$ \log \mathbf{p}(\mathbf{x}_i,\psi,\kappa) = [\dots,\text{softmax}((x_i \cdot x_j) / \kappa),\dots] $$
         curr_sim = torch.matmul(curr_features, curr_features.T)[mask].view(batch_size, -1) / self.kappa
         curr_log_prob = F.log_softmax(curr_sim, dim=1)
 
@@ -230,8 +230,8 @@ class IRDLoss(nn.Module):
         # Cross-entropy tra le due distribuzioni di relazione
 
         # $$ \sum_{i=1}^{2N} \mathbf{p}(\mathbf{x}_i,\psi^*,\kappa^*) \cdot \log \mathbf{p}(\mathbf{x}_i,\psi,\kappa) $$
-        
-        loss = -(past_prob * curr_log_prob).sum(dim=1).mean() # mean is mandatory but its not included in the paper due to notational reasons 
+
+        loss = -(past_prob * curr_log_prob).sum(dim=1).mean() # mean is mandatory but its not included in the paper due to notational reasons
         return loss
 
 
@@ -287,7 +287,7 @@ class Co2LStrategy(SupervisedTemplate):
     """
     def __init__(
         self,
-        model,                  
+        model,
         optimizer,
         train_mb_size=32,
         train_epochs=5,
@@ -319,7 +319,7 @@ class Co2LStrategy(SupervisedTemplate):
         self.buffer = BalancedMemoryBuffer(mem_size=mem_size)
         self.supcon_loss = AsymmetricSupConLoss(temperature=tau)
         self.ird_loss = IRDLoss(current_temp=kappa, past_temp=kappa_star)
-        self.lambda_ird = lambda_ird # distillation power $\lambda$ 
+        self.lambda_ird = lambda_ird # distillation power $\lambda$
 
         self.past_model = None
         self.current_task_classes = set()
@@ -330,11 +330,20 @@ class Co2LStrategy(SupervisedTemplate):
         self.linear_epochs = linear_epochs
         self.linear_lr = linear_lr
 
+        if self.evaluator is not None and hasattr(self.evaluator, "metrics"):
+            self.evaluator.metrics = [
+                m for m in self.evaluator.metrics
+                if not (
+                    getattr(m, "_mode", None) == "train"
+                    and "Acc" in type(m).__name__
+                )
+            ]
+
     def _train_linear_classifier(self):
         """
-        Train the linear classifier on the frozen features using the samples from the last task + buffer 
+        Train the linear classifier on the frozen features using the samples from the last task + buffer
         with class-balanced sampling.
-        
+
         Section 5.1 - Evaluation Protocol of the Co2L paper.
         """
         eval_tf = get_co2l_eval_transform()
@@ -407,7 +416,7 @@ class Co2LStrategy(SupervisedTemplate):
         """
         Co2L Loss function that combines the asymmetric SupCon loss and the IRD loss.
         SupCon is used for learning the representation, while IRD is used to maintain consistency with the past model.
-        
+
         Page 4 Section 4 of the Co2L paper.
         """
 
@@ -422,13 +431,13 @@ class Co2LStrategy(SupervisedTemplate):
             device=self.device
         )
 
-        # Training mode: compute the asymmetric SupCon loss 
-        # $ \mathcal{L} \leftarrow \mathcal{L}_{\text{asym}}^{\text{sup}} $ 
+        # Training mode: compute the asymmetric SupCon loss
+        # $ \mathcal{L} \leftarrow \mathcal{L}_{\text{asym}}^{\text{sup}} $
         loss = self.supcon_loss(self.mb_output, labels, current_mask)
 
         # Combine with the IRD loss if a past model exists
         # $\mathcal{L} \leftarrow \mathcal{L} + \lambda \mathcal{L}_{\text{IRD}}$ if t > 1
-        if self.past_model is not None: 
+        if self.past_model is not None:
             images = torch.cat([self.mb_x[:, 0], self.mb_x[:, 1]], dim=0).to(self.device)
             with torch.no_grad():
                 past_feats = self.past_model(images)
@@ -460,8 +469,7 @@ class Co2LStrategy(SupervisedTemplate):
 
         # Retrain the linear classifier on all seen data for evaluation
         self._train_linear_classifier()
-        
+
         # Update the buffer with samples from the current experience
         self.buffer.update(extract_raw_samples(self.experience.dataset))
 
-        
