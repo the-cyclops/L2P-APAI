@@ -55,20 +55,23 @@ def setup_environment(project_path, seed=SEED, local_dir="/content/results-avala
     }
 
 
-def get_cifar100_benchmark(data_path="/content", n_tasks=CIFAR_NUM_TASKS, seed=SEED):
+def get_cifar100_benchmark(data_path="/content", n_tasks=CIFAR_NUM_TASKS, seed=SEED, train_transform=None, eval_transform=None):
     """Return the SplitCIFAR100 benchmark (224x224) configured for ViT."""
-    train_transform = transforms.Compose([
-        transforms.Resize((224, 224), interpolation=InterpolationMode.BICUBIC),
-        transforms.RandomHorizontalFlip(),
-        transforms.ToTensor(),
-        transforms.Normalize(mean=(0.5, 0.5, 0.5), std=(0.5, 0.5, 0.5)),
-    ])
+    
+    if train_transform is None:
+        train_transform = transforms.Compose([
+            transforms.Resize((224, 224), interpolation=InterpolationMode.BICUBIC),
+            transforms.RandomHorizontalFlip(),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=(0.5, 0.5, 0.5), std=(0.5, 0.5, 0.5)),
+        ])
 
-    eval_transform = transforms.Compose([
-        transforms.Resize((224, 224), interpolation=InterpolationMode.BICUBIC),
-        transforms.ToTensor(),
-        transforms.Normalize(mean=(0.5, 0.5, 0.5), std=(0.5, 0.5, 0.5)),
-    ])
+    if eval_transform is None:
+        eval_transform = transforms.Compose([
+            transforms.Resize((224, 224), interpolation=InterpolationMode.BICUBIC),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=(0.5, 0.5, 0.5), std=(0.5, 0.5, 0.5)),
+        ])
 
     return SplitCIFAR100(
         n_experiences=n_tasks,
@@ -79,10 +82,15 @@ def get_cifar100_benchmark(data_path="/content", n_tasks=CIFAR_NUM_TASKS, seed=S
         eval_transform=eval_transform,
     )
 
+def format_param_value(v) -> str:
+    if isinstance(v, float):
+        # Format up to 10 decimal places and remove unnecessary trailing zeros
+        return f"{v:.10f}".rstrip("0").rstrip(".")
+    return str(v)
 
 def build_run_name(method_name, params, seed=SEED, n_tasks=CIFAR_NUM_TASKS):
     """Build a standardized run name from the method name, hyperparameters, tasks, and seed."""
-    params_str = "_".join(f"{k}{v}" for k, v in params.items())
+    params_str = "_".join(f"{k}{format_param_value(v)}" for k, v in params.items())
     return f"{method_name}_{params_str}_t{n_tasks}_s{seed}"
 
 
