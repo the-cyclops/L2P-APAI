@@ -15,6 +15,7 @@ def get_co2l_train_transform():
     """
     return transforms.Compose([
         transforms.RandomResizedCrop(224, scale=(0.2, 1.0)),
+        transforms.ToTensor(),
         transforms.RandomHorizontalFlip(p=0.5),
         transforms.RandomApply([transforms.ColorJitter(0.4, 0.4, 0.4, 0.1)], p=0.8),
         transforms.RandomGrayscale(p=0.2),
@@ -28,6 +29,7 @@ def get_co2l_eval_transform():
     """
     return transforms.Compose([
         transforms.Resize((224, 224)),
+        transforms.ToTensor(),
         transforms.Lambda(lambda x: transforms.ToTensor()(x) if not isinstance(x, torch.Tensor) else x),
         transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225))
     ])
@@ -410,6 +412,12 @@ class Co2LStrategy(SupervisedTemplate):
             batch_size=self.train_mb_size,
             num_workers=num_workers,
             shuffle=shuffle
+        )
+
+    def eval_dataset_adaptation(self, **kwargs):
+        super().eval_dataset_adaptation(**kwargs)
+        self.adapted_dataset = self.adapted_dataset.replace_current_transform_group(
+            get_co2l_eval_transform()
         )
 
     def criterion(self):
