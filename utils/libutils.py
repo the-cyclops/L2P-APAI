@@ -72,11 +72,6 @@ def get_cifar100_benchmark(data_path="/content", n_tasks=CIFAR_NUM_TASKS, seed=S
             transforms.ToTensor(),
             transforms.Normalize(mean=(0.5, 0.5, 0.5), std=(0.5, 0.5, 0.5)),
         ])
-    else:
-        eval_transform = transforms.Compose([
-            transforms.Resize((224, 224), interpolation=InterpolationMode.BICUBIC),
-            transforms.ToTensor(),
-        ])
 
     return SplitCIFAR100(
         n_experiences=n_tasks,
