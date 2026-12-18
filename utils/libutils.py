@@ -1,3 +1,4 @@
+# LIBUTILS FOR CIFAR100
 import os
 import json
 import time
